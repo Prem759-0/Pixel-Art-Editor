@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pixel Art Editor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #1a1a2e; min-height: 100vh; font-family: 'Inter', sans-serif;
+    display: flex; flex-direction: column; align-items: center; padding: 20px; color: #fff; }
+  h1 { font-family: 'Press Start 2P'; font-size: 1rem; color: #e879f9; margin-bottom: 20px;
+    text-shadow: 2px 2px #4a044e; letter-spacing: 0.05em; }
+  .workspace { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+  .canvas-wrap { position: relative; }
+  #grid { display: grid; border: 2px solid #333; cursor: crosshair; }
+  .cell { border: 1px solid rgba(255,255,255,0.05); transition: filter 0.1s; }
+  .cell:hover { filter: brightness(1.4); }
+  .toolbar { display: flex; flex-direction: column; gap: 10px; }
+  .tool-section { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px; padding: 14px; }
+  .section-label { font-size: 0.65rem; letter-spacing: 0.2em; color: rgba(255,255,255,0.3);
+    text-transform: uppercase; margin-bottom: 10px; }
+  .tools { display: grid; grid-template-columns: repeat(2,1fr); gap: 6px; }
+  .tool { width: 100%; padding: 8px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px; color: rgba(255,255,255,0.7); cursor: pointer; font-size: 0.8rem;
+    text-align: center; transition: all 0.2s; }
+  .tool:hover, .tool.active { background: rgba(232,121,249,0.2); border-color: #e879f9; color: #e879f9; }
+  .palette { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; }
+  .swatch { aspect-ratio: 1; border-radius: 5px; cursor: pointer; border: 2px solid transparent;
+    transition: all 0.2s; }
+  .swatch:hover, .swatch.selected { border-color: #fff; transform: scale(1.1); }
+  .custom-color { grid-column: 1/-1; display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .custom-color input[type=color] { width: 40px; height: 30px; border: none; background: none; cursor: pointer; border-radius: 4px; }
+  .custom-color span { font-size: 0.7rem; color: #888; }
+  .size-btns { display: flex; gap: 6px; }
+  .size-btn { flex: 1; padding: 6px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 6px; color: #888; cursor: pointer; font-size: 0.75rem; text-align: center; transition: all 0.2s; }
+  .size-btn:hover, .size-btn.active { background: rgba(232,121,249,0.15); border-color: #e879f9; color: #e879f9; }
+  .action-btns { display: flex; flex-direction: column; gap: 6px; }
+  .action-btn { width: 100%; padding: 8px; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px;
+    background: rgba(255,255,255,0.03); color: rgba(255,255,255,0.7); cursor: pointer;
+    font-size: 0.8rem; transition: all 0.2s; }
+  .action-btn:hover { background: rgba(255,255,255,0.08); }
+  .action-btn.danger { border-color: rgba(239,68,68,0.2); color: rgba(239,68,68,0.7); }
+  .action-btn.danger:hover { background: rgba(239,68,68,0.1); }
+  .preview-small { width: 80px; height: 80px; image-rendering: pixelated; border-radius: 6px;
+    border: 1px solid #333; }
+  canvas#preview { image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<h1>PIXEL EDITOR</h1>
+<div class="workspace">
+  <div class="canvas-wrap">
+    <div id="grid"></div>
+  </div>
+
+  <div class="toolbar" style="min-width:200px">
+    <div class="tool-section">
+      <div class="section-label">Tools</div>
+      <div class="tools">
+        <div class="tool active" onclick="setTool('pen')" id="t-pen">✏️ Pen</div>
+        <div class="tool" onclick="setTool('fill')" id="t-fill">🪣 Fill</div>
+        <div class="tool" onclick="setTool('erase')" id="t-erase">🧹 Erase</div>
+        <div class="tool" onclick="setTool('pick')" id="t-pick">💉 Pick</div>
+      </div>
+    </div>
+
+    <div class="tool-section">
+      <div class="section-label">Brush Size</div>
+      <div class="size-btns">
+        <div class="size-btn active" onclick="setBrush(1)" id="b1">1px</div>
+        <div class="size-btn" onclick="setBrush(2)" id="b2">2px</div>
+        <div class="size-btn" onclick="setBrush(3)" id="b3">3px</div>
+      </div>
+    </div>
+
+    <div class="tool-section">
+      <div class="section-label">Palette</div>
+      <div class="palette" id="palette"></div>
+      <div class="custom-color">
+        <input type="color" id="customColor" value="#e879f9" onchange="setColor(this.value)">
+        <span>Custom</span>
+      </div>
+    </div>
+
+    <div class="tool-section">
+      <div class="section-label">Preview</div>
+      <canvas id="preview" class="preview-small" width="16" height="16"></canvas>
+    </div>
+
+    <div class="tool-section">
+      <div class="section-label">Actions</div>
+      <div class="action-btns">
+        <button class="action-btn" onclick="loadPreset()">🎮 Load Preset</button>
+        <button class="action-btn" onclick="downloadPng()">💾 Export PNG</button>
+        <button class="action-btn" onclick="undoAction()">↩ Undo</button>
+        <button class="action-btn danger" onclick="clearCanvas()">🗑 Clear</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const GRID = 16, CELL = 30;
+let tool = 'pen', brushSize = 1;
+let painting = false;
+let currentColor = '#e879f9';
+const cells = [];
+let history = [];
+const pal = ['#1a1a2e','#e879f9','#818cf8','#34d399','#fb923c','#f43f5e','#fbbf24','#fff','#06b6d4','#a3e635','#7c3aed','#0ea5e9','#ec4899','#84cc16','#333','#111'];
+
+// Build palette
+const palEl = document.getElementById('palette');
+pal.forEach(c => {
+  const div = document.createElement('div');
+  div.className = 'swatch' + (c===currentColor?' selected':'');
+  div.style.background = c;
+  div.onclick = () => { currentColor = c; document.querySelectorAll('.swatch').forEach(s=>s.classList.remove('selected')); div.classList.add('selected'); };
+  palEl.appendChild(div);
+});
+
+// Build grid
+const grid = document.getElementById('grid');
+grid.style.gridTemplateColumns = `repeat(${GRID},${CELL}px)`;
+for(let i=0;i<GRID*GRID;i++) {
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  cell.style.cssText = `width:${CELL}px;height:${CELL}px;background:#1a1a2e`;
+  cell.dataset.i = i;
+  cell.addEventListener('mouseenter', () => painting && paint(i));
+  cell.addEventListener('mousedown', () => { saveHistory(); paint(i); });
+  cells.push(cell);
+  grid.appendChild(cell);
+}
+
+document.addEventListener('mousedown', () => painting = true);
+document.addEventListener('mouseup', () => painting = false);
+
+function paint(i) {
+  const row = Math.floor(i/GRID), col = i%GRID;
+  const half = Math.floor(brushSize/2);
+  for(let dr=-half;dr<=half;dr++) for(let dc=-half;dc<=half;dc++) {
+    const r2=row+dr, c2=col+dc;
+    if(r2<0||r2>=GRID||c2<0||c2>=GRID) continue;
+    const idx = r2*GRID+c2;
+    if(tool==='pen') cells[idx].style.background = currentColor;
+    else if(tool==='erase') cells[idx].style.background = '#1a1a2e';
+    else if(tool==='pick') { currentColor = cells[idx].style.background; }
+    else if(tool==='fill') floodFill(idx, cells[idx].style.background, currentColor);
+  }
+  updatePreview();
+}
+
+function floodFill(start, target, replacement) {
+  if(target===replacement) return;
+  const queue = [start], visited = new Set();
+  while(queue.length) {
+    const i = queue.shift();
+    if(visited.has(i)||i<0||i>=GRID*GRID) continue;
+    if(cells[i].style.background!==target) continue;
+    visited.add(i);
+    cells[i].style.background = replacement;
+    const r=Math.floor(i/GRID), c=i%GRID;
+    if(c>0) queue.push(i-1); if(c<GRID-1) queue.push(i+1);
+    if(r>0) queue.push(i-GRID); if(r<GRID-1) queue.push(i+GRID);
+  }
+}
+
+function setTool(t) {
+  tool=t;
+  document.querySelectorAll('.tool').forEach(b=>b.classList.remove('active'));
+  document.getElementById('t-'+t).classList.add('active');
+}
+function setColor(c) { currentColor = c; }
+function setBrush(s) {
+  brushSize=s;
+  document.querySelectorAll('.size-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('b'+s).classList.add('active');
+}
+function saveHistory() { history.push(cells.map(c=>c.style.background)); if(history.length>20) history.shift(); }
+function undoAction() { const s=history.pop(); if(s) s.forEach((c,i)=>cells[i].style.background=c); updatePreview(); }
+function clearCanvas() { saveHistory(); cells.forEach(c=>c.style.background='#1a1a2e'); updatePreview(); }
+
+function updatePreview() {
+  const pv = document.getElementById('preview');
+  const ctx = pv.getContext('2d');
+  cells.forEach((c,i) => {
+    ctx.fillStyle = c.style.background||'#1a1a2e';
+    ctx.fillRect(i%GRID, Math.floor(i/GRID), 1, 1);
+  });
+}
+
+function loadPreset() {
+  saveHistory();
+  const sprite = [
+    '....PPPP....',
+    '...PPPPPP...',
+    '...BBWBWB...',
+    '...BBBBBB...',
+    '...YYYYYY...',
+    '..YYYYYYYY..',
+    '..YY.YY.YY..',
+    '..PPP..PPP..',
+  ];
+  const map = {'.':'#1a1a2e','P':'#f43f5e','B':'#333','W':'#fff','Y':'#fbbf24'};
+  cells.forEach(c=>c.style.background='#1a1a2e');
+  sprite.forEach((row,r) => row.split('').forEach((ch,c) => {
+    const idx = (r+4)*GRID+(c+2);
+    if(idx>=0&&idx<GRID*GRID && map[ch]) cells[idx].style.background=map[ch];
+  }));
+  updatePreview();
+}
+
+function downloadPng() {
+  const scale = 16;
+  const c = document.createElement('canvas');
+  c.width = c.height = GRID*scale;
+  const ctx = c.getContext('2d');
+  cells.forEach((cell,i) => {
+    ctx.fillStyle = cell.style.background||'#1a1a2e';
+    ctx.fillRect((i%GRID)*scale, Math.floor(i/GRID)*scale, scale, scale);
+  });
+  const a = document.createElement('a');
+  a.download = 'pixel-art.png'; a.href = c.toDataURL();
+  a.click();
+}
+
+loadPreset();
+</script>
+</body>
+</html>
